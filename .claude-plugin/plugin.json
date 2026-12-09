@@ -1,7 +1,7 @@
 {
   "name": "steig-skills",
-  "description": "Design-interview skills: schema-driven (SDD \u2014 pin the domain contracts before code), view-driven (VDD \u2014 project those schemas onto UI archetypes), and map-driven (run SDD-scale design as a Wayfinder ticket map \u2014 agents research, the human judges).",
-  "version": "0.3.0",
+  "description": "Design-interview skills: grill-me (a one-question-at-a-time interview on any plan), schema-driven (SDD \u2014 pin the domain contracts before code), view-driven (VDD \u2014 project those schemas onto UI archetypes), and map-driven (run SDD-scale design as a Wayfinder ticket map \u2014 agents research, the human judges).",
+  "version": "0.4.0",
   "author": {
     "name": "Tom Steigerwald",
     "url": "https://github.com/steig"
