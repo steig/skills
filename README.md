@@ -1,7 +1,17 @@
 # skills
 
-Agent skills I use for my own work, shared in case they're useful. Currently three, and
-they're a family:
+Agent skills I use for my own work, shared in case they're useful. Currently four: a
+general design interview, and a family of three built on its discipline.
+
+## grill-me
+
+A relentless interview on a plan or design before you build it: one question per turn,
+each with the trade-offs and a recommended answer, walking the decision tree top-down
+until nothing is left open. It reads your code instead of asking what the code already
+answers, and pushes back on hand-waves that other decisions depend on.
+
+Adapted and extended from
+[Matt Pocock's `grill-me`](https://github.com/mattpocock/skills) (MIT).
 
 ## schema-driven
 
@@ -50,7 +60,7 @@ is his; this skill fuses it with SDD's completeness machinery.
 ## Install
 
 As a Claude Code plugin — this repo is a plugin marketplace, and `steig-skills` carries
-all three skills:
+all four skills:
 
 ```
 /plugin marketplace add steig/skills
@@ -85,7 +95,7 @@ non-trivial system you're about to build and it should offer.
 
 ## Status
 
-All three evolve as I use them — the "lessons baked in" sections come from real failures on my
+All four evolve as I use them — the "lessons baked in" sections come from real failures on my
 own systems. Issues and corrections welcome; feature-sized opinions probably belong in
 your own fork, since the whole point is that the methodology stays small enough to argue
 with.
