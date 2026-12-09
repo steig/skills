@@ -16,6 +16,14 @@
       "keywords": ["sdd", "vdd", "design", "interview", "schemas"]
     },
     {
+      "name": "agent-refresh",
+      "description": "Agents low on context hand off, get /clear through herdr, and resume from the handoff. Automatic past a token threshold; /refresh on demand.",
+      "source": "./plugins/agent-refresh",
+      "repository": "https://github.com/steig/skills",
+      "license": "MIT",
+      "keywords": ["context", "handoff", "herdr", "agents"]
+    },
+    {
       "name": "worktender",
       "description": "Worktree fleet skills coupled to the worktender tool: worktrees (drive git worktrees as herdr workspaces) and coordinator (dispatch and verify work across staffed agents).",
       "source": {
