@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests: token count, handoff detection, the Stop decision, and the hook outputs.
+"""Unit tests: token count, handoff detection, the Stop decision, the hook outputs, and the clear job.
 
 Run: python3 plugins/agent-refresh/tests/test_agent_refresh.py
 """
@@ -149,22 +149,180 @@ class SessionStartHook(unittest.TestCase):
         self.assertFalse(os.path.exists(self.p))
 
 
-class Draft(unittest.TestCase):
+RULE = "\x1b[0m\x1b[38;2;136;136;136m" + "\u2500" * 40 + "\x1b[0m"
+
+
+def screen(typed="", footer="bypass permissions on"):
+    """A Claude pane, laid out as `herdr pane read --source visible --ansi` returns it."""
+    return "\n".join(["\u276f earlier prompt", "", "\u23fa a reply", RULE,
+                      "\x1b[0m\x1b[38;2;153;153;153m\u276f\xa0\x1b[0m" + typed, RULE, "  " + footer])
+
+
+EXIT_DIALOG = "\n".join([
+    "\u276f earlier prompt", "Background work is running", "The following will stop when you exit:",
+    "shell \u00b7 sleep 300", "\u276f 1. Exit and stop tasks", "  2. Move to background and exit",
+    "Enter to confirm \u00b7 Esc to cancel"])
+
+
+class InputEmpty(unittest.TestCase):
     # Captured from a real pane with `herdr pane read --source visible --ansi`.
     EMPTY = "\u276f\xa0\x1b[0m\x1b[2mTry \"edit <filepath> to\u2026\"\x1b[0m\r"
     TYPED = "\u276f\xa0typed draft\r"
 
-    def test_placeholder_is_not_a_draft(self):
-        self.assertFalse(ar.has_draft("\u276f earlier prompt\n" + self.EMPTY))
+    def test_placeholder_counts_as_empty(self):
+        self.assertTrue(ar.input_empty("\u276f earlier prompt\n" + self.EMPTY))
 
-    def test_typed_text_is_a_draft(self):
-        self.assertTrue(ar.has_draft(self.TYPED))
+    def test_typed_text(self):
+        self.assertFalse(ar.input_empty(self.TYPED))
+        self.assertFalse(ar.input_empty(screen("/exit")))
 
     def test_only_the_last_prompt_line_counts(self):
-        self.assertFalse(ar.has_draft(self.TYPED + "\nreply\n" + self.EMPTY))
+        self.assertTrue(ar.input_empty(self.TYPED + "\nreply\n" + self.EMPTY))
 
-    def test_no_prompt_line(self):
-        self.assertFalse(ar.has_draft("Schlepping..."))
+    def test_empty_box_with_footer(self):
+        self.assertTrue(ar.input_empty(screen()))
+
+    def test_draft_whose_first_line_is_blank(self):
+        self.assertFalse(ar.input_empty(screen("\n  second line")))
+
+    def test_exit_dialog(self):
+        self.assertFalse(ar.input_empty(EXIT_DIALOG))
+
+    def test_ctrl_c_exit_prompt_under_an_empty_box(self):
+        self.assertFalse(ar.input_empty(screen(footer="Press Ctrl-C again to exit")))
+
+    def test_no_input_box_on_screen(self):
+        self.assertFalse(ar.input_empty("Continue? (y/n)"))
+        self.assertFalse(ar.input_empty(""))
+
+
+class FakePane:
+    """Stands in for the herdr CLI. Like Claude, it queues a /clear sent while busy until the turn ends.
+    `busy_for` is how many seconds (counted through time.sleep) the agent stays busy after the first /clear."""
+
+    def __init__(self, sid="old", screens=(), busy_for=0, swallow=False):
+        self.sid, self.screens, self.busy_for, self.swallow = sid, list(screens), busy_for, swallow
+        self.sent, self.clears, self.queued, self.now = [], 0, 0, 0.0
+
+    def run_clears(self, n):
+        for _ in range(n):
+            self.clears += 1
+            self.sid = "new%d" % self.clears
+
+    def sleep(self, seconds):
+        self.now += seconds
+        if self.queued and self.now >= self.busy_for:
+            self.run_clears(self.queued)
+            self.queued = 0
+
+    def herdr(self, *args, timeout=None):
+        if args[:2] == ("agent", "get"):
+            status = "working" if self.queued else "idle"
+            return 0, json.dumps({"result": {"agent": {"agent_session": {"value": self.sid}, "agent_status": status}}})
+        if args[:2] == ("pane", "read"):
+            return 0, self.screens.pop(0) if len(self.screens) > 1 else (self.screens or [screen()])[0]
+        if args[:2] == ("agent", "prompt"):
+            self.sent.append(args[3])
+            if args[3] == "/clear" and not self.swallow:
+                if self.now < self.busy_for:
+                    self.queued += 1
+                else:
+                    self.run_clears(1)
+        return 0, ""
+
+
+class ClearJob(unittest.TestCase):
+    def setUp(self):
+        self.log = Path(ar.path("log"))
+        self.log.write_text("")
+
+    def clear(self, pane, sid="old"):
+        with mock.patch.object(ar, "herdr", pane.herdr), mock.patch.object(ar.time, "sleep", pane.sleep):
+            ar.clear("w3:p1", sid)
+        return self.log.read_text()
+
+    def test_clears_and_continues(self):
+        pane = FakePane()
+        self.assertIn(" cleared ", self.clear(pane))
+        self.assertEqual(pane.sent, ["/clear", ar.CONTINUE])
+
+    def test_second_job_after_the_clear_does_nothing(self):
+        pane = FakePane()
+        self.clear(pane)
+        log = self.clear(pane)
+        self.assertEqual(pane.sent, ["/clear", ar.CONTINUE])
+        self.assertEqual(log.count(" cleared "), 1)
+        self.assertIn("clear-skipped", log)
+
+    def test_second_job_while_the_first_runs_does_nothing(self):
+        pane, second = FakePane(), FakePane()
+        sleep = pane.sleep
+
+        def start_second(seconds):
+            pane.sleep = sleep
+            self.clear(second)
+            sleep(seconds)
+        pane.sleep = start_second
+        with mock.patch.object(ar, "herdr", pane.herdr), \
+                mock.patch.object(ar.time, "sleep", lambda s: pane.sleep(s)):
+            ar.clear("w3:p1", "old")
+        self.assertEqual(second.sent, [])
+        self.assertEqual(pane.sent, ["/clear", ar.CONTINUE])
+        self.assertIn("already running", self.log.read_text())
+
+    def test_queued_clear_is_waited_for_not_repeated(self):
+        pane = FakePane(busy_for=250)
+        log = self.clear(pane)
+        self.assertEqual(pane.sent, ["/clear", ar.CONTINUE])
+        self.assertEqual(pane.clears, 1)
+        self.assertIn("clear-queued", log)
+        self.assertIn(" cleared ", log)
+        self.assertNotIn("clear-failed", log)
+
+    def test_waits_for_a_prompt_or_draft_to_go_away(self):
+        for blocker in (EXIT_DIALOG, screen("/exit"), screen(footer="Press Ctrl-C again to exit"), "Continue? (y/n)"):
+            pane = FakePane(screens=[blocker, blocker, screen()])
+            sent_when = []
+            herdr = pane.herdr
+            pane.herdr = lambda *a, **k: (a[1] == "prompt" and sent_when.append(len(pane.screens))) or herdr(*a, **k)
+            self.clear(pane)
+            self.assertEqual(pane.sent, ["/clear", ar.CONTINUE])
+            self.assertEqual(sent_when[0], 1, "sent /clear while the screen still showed: " + blocker)
+
+    def test_never_sends_while_a_prompt_stays(self):
+        for blocker in (EXIT_DIALOG, screen("/exit")):
+            pane = FakePane(screens=[blocker])
+            log = self.clear(pane)
+            self.assertEqual(pane.sent, [])
+            self.assertIn("not ready for input for 30 minutes", log)
+            self.assertGreaterEqual(pane.now, 1800)
+
+    def test_waits_for_a_newer_handoff_in_progress(self):
+        state = ar.path("sessions", "old.json")
+        ar.save(state, {"asked": True})
+        self.addCleanup(os.remove, state)
+        pane = FakePane()
+        self.clear(pane)
+        self.assertEqual(pane.sent, [])
+
+    def test_waits_while_the_footer_shows_a_running_turn(self):
+        pane = FakePane(screens=[screen(footer="esc to interrupt")])
+        self.clear(pane)
+        self.assertEqual(pane.sent, [])
+
+    def test_failure_log_has_the_screen(self):
+        pane = FakePane(screens=[screen(), screen(), EXIT_DIALOG], swallow=True)
+        log = self.clear(pane)
+        self.assertEqual(pane.sent, ["/clear"])
+        failed = [l for l in log.splitlines() if "clear-failed" in l]
+        self.assertEqual(len(failed), 1)
+        self.assertIn("session id did not change", failed[0])
+        self.assertIn("1. Exit and stop tasks", failed[0])
+        self.assertLess(len(failed[0]), 700)
+
+    def test_missing_herdr_is_an_error_not_a_crash(self):
+        with mock.patch.object(ar.subprocess, "run", side_effect=FileNotFoundError("herdr")):
+            self.assertEqual(ar.agent_state("w3:p1"), (None, None))
 
 
 class RefreshCommand(unittest.TestCase):

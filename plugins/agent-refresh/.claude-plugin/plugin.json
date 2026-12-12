@@ -1,7 +1,7 @@
 {
   "name": "agent-refresh",
   "description": "A Claude Code agent low on context writes a handoff as its last reply, gets /clear through herdr, and resumes with the handoff injected. Automatic past a token threshold; /refresh on demand.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": {
     "name": "Tom Steigerwald",
     "url": "https://github.com/steig"
