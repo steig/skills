@@ -19,7 +19,8 @@ hooks, so it works on macOS too and only touches a pane after the agent has hand
    stall it.
 3. **Clearing.** The hook starts a detached job that waits for the pane to go idle and for its
    input box to be empty, sends `/clear`, checks that the session id changed, then sends
-   "Continue from your handoff."
+   "Continue from your handoff." Only one job runs at a time per pane and session, and a job
+   stops if the pane has already moved on to another session.
 4. **SessionStart hook** (`source=clear`). It adds the saved handoff to the new session's
    context once, then deletes it. A handoff older than an hour is dropped.
 
@@ -41,7 +42,9 @@ and tells you to type `/clear`.
 ## Log
 
 One line per event in `~/.local/state/agent-refresh/log`: `asked`, `saved`, `cleared`,
-`injected`, `gave-up`, `stale`, `clear-failed`, `continue-failed`, `error`.
+`injected`, `gave-up`, `stale`, `clear-queued`, `clear-skipped`, `clear-failed`,
+`continue-failed`, `error`. `clear-queued` and most `clear-failed` lines end with the bottom
+lines of the pane's screen.
 
 ```
 tail -f ~/.local/state/agent-refresh/log
@@ -53,7 +56,14 @@ tail -f ~/.local/state/agent-refresh/log
   that turn's Stop hook runs, and after that the count lags one turn.
 - **The clear job checks for a draft itself.** `herdr agent prompt` appends to text already in
   the input box and submits both. The job reads the pane and treats the dim placeholder
-  suggestion as empty; it waits up to 30 minutes for a real draft to go away.
+  suggestion as empty; it waits up to 30 minutes for a real draft to go away. An exit or
+  confirmation prompt, or a screen with no input box, counts as not ready too.
+- **One session can log `asked` and `saved` several times before one `cleared`.** A message
+  queued during the handoff starts another turn, and the agent is asked again at its end. The
+  newest handoff wins. The extra jobs log `clear-skipped`.
+- **`clear-queued` can come minutes before `cleared`.** Claude queues a `/clear` that arrives
+  during a turn and runs it when the turn ends. The job waits up to an hour for that and does
+  not send a second one.
 - **The wait matches `done` as well as `idle`.** herdr reports a finished turn nobody has
   looked at as `done`.
 
