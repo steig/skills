@@ -67,9 +67,6 @@ all four skills:
 /plugin install steig-skills
 ```
 
-The marketplace also lists `worktender` (worktree fleet skills, sourced from
-[steig/worktender](https://github.com/steig/worktender)).
-
 Alternatively, with the [skills CLI](https://github.com/vercel-labs/skills):
 
 ```bash
