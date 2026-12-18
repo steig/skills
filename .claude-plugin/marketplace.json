@@ -5,7 +5,7 @@
     "name": "Tom Steigerwald",
     "url": "https://github.com/steig"
   },
-  "description": "Free-standing skills from steig/skills plus tool-coupled plugins sourced from their own repos.",
+  "description": "Free-standing skills and plugins from steig/skills.",
   "plugins": [
     {
       "name": "steig-skills",
@@ -22,16 +22,6 @@
       "repository": "https://github.com/steig/skills",
       "license": "MIT",
       "keywords": ["context", "handoff", "herdr", "agents"]
-    },
-    {
-      "name": "worktender",
-      "description": "Worktree fleet skills coupled to the worktender tool: worktrees (drive git worktrees as herdr workspaces) and coordinator (dispatch and verify work across staffed agents).",
-      "source": {
-        "source": "github",
-        "repo": "steig/worktender"
-      },
-      "repository": "https://github.com/steig/worktender",
-      "keywords": ["worktrees", "herdr", "coordinator", "agents"]
     }
   ]
 }
